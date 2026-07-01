@@ -43,6 +43,18 @@ run_case "shows context percentage" \
     '{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"sonnet-4.5"},"context_window":{"used_percentage":42}}' \
     '42% ctx'
 
+# --- Weather configuration cases ---
+unset WEATHER_LAT WEATHER_LON
+out=$(printf '%s' '{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"sonnet-4.5"},"context_window":{"used_percentage":10}}' | "$SCRIPT" | strip_ansi)
+if echo "$out" | grep -qE '°[FC]'; then
+    echo "FAIL: weather segment omitted when WEATHER_LAT/WEATHER_LON unset"
+    echo "  weather unexpectedly present in output:"
+    echo "$out" | sed 's/^/    /'
+    FAILS=$((FAILS + 1))
+else
+    echo "PASS: weather segment omitted when WEATHER_LAT/WEATHER_LON unset"
+fi
+
 # --- Task 2 cases ---
 TESTREPO="/tmp/claude-statusline-test-repo-$$"
 rm -rf "$TESTREPO" && mkdir -p "$TESTREPO"
@@ -82,9 +94,11 @@ cat > "$FAKE_WEATHER_CACHE" << 'EOF'
 {"current":{"temperature_2m":72.4,"weather_code":1,"is_day":1}}
 EOF
 
+export WEATHER_LAT="42.0" WEATHER_LON="-88.0"
 run_case "warm cache renders weather glyph and temp" \
     '{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"sonnet-4.5"},"context_window":{"used_percentage":10}}' \
     '72°F'
+unset WEATHER_LAT WEATHER_LON
 
 rm -f "$FAKE_WEATHER_CACHE"
 

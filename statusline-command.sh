@@ -2,8 +2,9 @@
 # Claude Code statusline — two lines: identity/location, usage/context.
 set -o pipefail
 
-WEATHER_LAT="42.1034"
-WEATHER_LON="-88.3729"
+WEATHER_LAT="${WEATHER_LAT:-}"
+WEATHER_LON="${WEATHER_LON:-}"
+WEATHER_UNIT="${WEATHER_UNIT:-fahrenheit}"
 WEATHER_CACHE="/tmp/claude-statusline-weather-${USER:-anon}.json"
 WEATHER_TTL=900
 
@@ -61,39 +62,43 @@ fi
 
 # ── weather segment ─────────────────────────────────────────────────────
 weather_segment=""
-get_mtime() { stat -c %Y "$1" 2>/dev/null || echo 0; }
+if [ -n "$WEATHER_LAT" ] && [ -n "$WEATHER_LON" ]; then
+    get_mtime() { stat -c %Y "$1" 2>/dev/null || echo 0; }
 
-now_epoch=$(date +%s)
-cache_age=999999
-[ -f "$WEATHER_CACHE" ] && cache_age=$((now_epoch - $(get_mtime "$WEATHER_CACHE")))
+    now_epoch=$(date +%s)
+    cache_age=999999
+    [ -f "$WEATHER_CACHE" ] && cache_age=$((now_epoch - $(get_mtime "$WEATHER_CACHE")))
 
-if [ "$cache_age" -gt "$WEATHER_TTL" ]; then
-    weather_json=$(curl -s --max-time 3 \
-        "https://api.open-meteo.com/v1/forecast?latitude=${WEATHER_LAT}&longitude=${WEATHER_LON}&current=temperature_2m,weather_code,is_day&temperature_unit=fahrenheit" \
-        2>/dev/null)
-    if [ -n "$weather_json" ] && echo "$weather_json" | jq -e '.current' >/dev/null 2>&1; then
-        echo "$weather_json" > "$WEATHER_CACHE"
+    if [ "$cache_age" -gt "$WEATHER_TTL" ]; then
+        weather_json=$(curl -s --max-time 3 \
+            "https://api.open-meteo.com/v1/forecast?latitude=${WEATHER_LAT}&longitude=${WEATHER_LON}&current=temperature_2m,weather_code,is_day&temperature_unit=${WEATHER_UNIT}" \
+            2>/dev/null)
+        if [ -n "$weather_json" ] && echo "$weather_json" | jq -e '.current' >/dev/null 2>&1; then
+            echo "$weather_json" > "$WEATHER_CACHE"
+        fi
     fi
-fi
 
-if [ -f "$WEATHER_CACHE" ]; then
-    eval "$(jq -r '.current | "w_temp=" + (.temperature_2m // 0 | tostring | @sh) + "\nw_code=" + (.weather_code // 0 | tostring | @sh) + "\nw_is_day=" + (.is_day // 1 | tostring | @sh)' "$WEATHER_CACHE" 2>/dev/null)"
-    if [ -n "$w_temp" ]; then
-        case "$w_code" in
-            0)                  [ "${w_is_day:-1}" = "0" ] && icon="🌙" || icon="☀️" ;;
-            1)                  [ "${w_is_day:-1}" = "0" ] && icon="🌙" || icon="🌤️" ;;
-            2)                  icon="⛅" ;;
-            3)                  icon="☁️" ;;
-            45|48)              icon="🌫️" ;;
-            51|53|55|56|57)     icon="🌦️" ;;
-            61|63|65|66|67)     icon="🌧️" ;;
-            80|81|82)           icon="🌧️" ;;
-            71|73|75|77|85|86)  icon="🌨️" ;;
-            95|96|99)           icon="⛈️" ;;
-            *)                  icon="🌡️" ;;
-        esac
-        temp_int=$(printf '%.0f' "$w_temp")
-        weather_segment="${icon} ${temp_int}°F"
+    if [ -f "$WEATHER_CACHE" ]; then
+        eval "$(jq -r '.current | "w_temp=" + (.temperature_2m // 0 | tostring | @sh) + "\nw_code=" + (.weather_code // 0 | tostring | @sh) + "\nw_is_day=" + (.is_day // 1 | tostring | @sh)' "$WEATHER_CACHE" 2>/dev/null)"
+        if [ -n "$w_temp" ]; then
+            case "$w_code" in
+                0)                  [ "${w_is_day:-1}" = "0" ] && icon="🌙" || icon="☀️" ;;
+                1)                  [ "${w_is_day:-1}" = "0" ] && icon="🌙" || icon="🌤️" ;;
+                2)                  icon="⛅" ;;
+                3)                  icon="☁️" ;;
+                45|48)              icon="🌫️" ;;
+                51|53|55|56|57)     icon="🌦️" ;;
+                61|63|65|66|67)     icon="🌧️" ;;
+                80|81|82)           icon="🌧️" ;;
+                71|73|75|77|85|86)  icon="🌨️" ;;
+                95|96|99)           icon="⛈️" ;;
+                *)                  icon="🌡️" ;;
+            esac
+            temp_int=$(printf '%.0f' "$w_temp")
+            unit_suffix="F"
+            [ "$WEATHER_UNIT" = "celsius" ] && unit_suffix="C"
+            weather_segment="${icon} ${temp_int}°${unit_suffix}"
+        fi
     fi
 fi
 
