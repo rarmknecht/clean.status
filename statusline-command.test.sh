@@ -120,9 +120,24 @@ else
 fi
 
 # --- Task 5 cases ---
+# resets_at arrives from Claude Code as Unix epoch seconds
 run_case "rate limits present: shows 5h and 7d usage" \
-    '{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"sonnet-4.5"},"context_window":{"used_percentage":10},"rate_limits":{"five_hour":{"used_percentage":18,"resets_at":"2026-07-01T20:00:00Z"},"seven_day":{"used_percentage":61}}}' \
+    '{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"sonnet-4.5"},"context_window":{"used_percentage":10},"rate_limits":{"five_hour":{"used_percentage":18,"resets_at":1784091000},"seven_day":{"used_percentage":61}}}' \
     '⏱ 5h 18%.*📅 7d 61%'
+
+run_case "epoch resets_at renders local reset time" \
+    '{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"sonnet-4.5"},"context_window":{"used_percentage":10},"rate_limits":{"five_hour":{"used_percentage":18,"resets_at":1784091000},"seven_day":{"used_percentage":61}}}' \
+    '\(resets [0-9]{1,2}:[0-9]{2}[ap]m\)'
+
+out=$(printf '%s' '{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"sonnet-4.5"},"context_window":{"used_percentage":10},"rate_limits":{"five_hour":{"used_percentage":18,"resets_at":"not-a-timestamp"},"seven_day":{"used_percentage":61}}}' | "$SCRIPT" | strip_ansi)
+if echo "$out" | grep -q '(resets'; then
+    echo "FAIL: unparseable resets_at omits the reset suffix entirely"
+    echo "  got:"
+    echo "$out" | sed 's/^/    /'
+    FAILS=$((FAILS + 1))
+else
+    echo "PASS: unparseable resets_at omits the reset suffix entirely"
+fi
 
 run_case "rate limits absent: no 5h/7d segment at all" \
     '{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"sonnet-4.5"},"context_window":{"used_percentage":10}}' \
