@@ -63,7 +63,7 @@ fi
 # ── weather segment ─────────────────────────────────────────────────────
 weather_segment=""
 if [ -n "$WEATHER_LAT" ] && [ -n "$WEATHER_LON" ]; then
-    get_mtime() { stat -c %Y "$1" 2>/dev/null || echo 0; }
+    get_mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0; }
 
     now_epoch=$(date +%s)
     cache_age=999999
@@ -173,10 +173,14 @@ get_usage_color() {
     fi
 }
 
+# resets_at arrives as Unix epoch seconds; GNU date wants -d @epoch, BSD wants -r epoch
 reset_time_str() {
-    local iso="$1"
-    [ -z "$iso" ] && echo "" && return
-    date -d "$iso" "+%-I%P" 2>/dev/null | tr -d ' '
+    local ts="$1"
+    case "$ts" in
+        ''|*[!0-9]*) echo ""; return ;;
+    esac
+    { date -d "@$ts" "+%-I:%M%p" 2>/dev/null || date -r "$ts" "+%-I:%M%p" 2>/dev/null; } \
+        | tr '[:upper:]' '[:lower:]'
 }
 
 # ── assemble line 2 ──────────────────────────────────────────────────────
@@ -192,7 +196,10 @@ if [ "$has_rate_limits" = "true" ]; then
     color_7d=$(get_usage_color "$usage_7d_int")
 
     reset_str=""
-    [ -n "$usage_5h_reset" ] && reset_str=" (resets $(reset_time_str "$usage_5h_reset"))"
+    if [ -n "$usage_5h_reset" ]; then
+        reset_time=$(reset_time_str "$usage_5h_reset")
+        [ -n "$reset_time" ] && reset_str=" (resets ${reset_time})"
+    fi
 
     line2="${line2} ${SLATE}·${RESET} ⏱ 5h ${color_5h}${usage_5h_int}%${RESET}${reset_str}"
     line2="${line2} ${SLATE}·${RESET} 📅 7d ${color_7d}${usage_7d_int}%${RESET}"
