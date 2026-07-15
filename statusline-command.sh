@@ -63,7 +63,7 @@ fi
 # ── weather segment ─────────────────────────────────────────────────────
 weather_segment=""
 if [ -n "$WEATHER_LAT" ] && [ -n "$WEATHER_LON" ]; then
-    get_mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0; }
+    get_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
 
     now_epoch=$(date +%s)
     cache_age=999999
